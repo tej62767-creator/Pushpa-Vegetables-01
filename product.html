@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Product Details - Pushpa Vegetables</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <header>
+        <div class="container">
+            <h1>🌿 Pushpa Vegetables</h1>
+            <nav>
+                <a href="index.html">Home</a>
+                <a href="cart.html">
+                    Cart (<span id="cart-count">0</span>)
+                </a>
+                <a href="history.html">Orders</a>
+                <a href="admin.html">Admin</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="container">
+        <div class="product-details" id="product-details">
+            <a href="index.html" class="back-link">← Back to Products</a>
+            
+            <div class="product-container">
+                <div class="product-image">
+                    <img id="product-img" src="" alt="Vegetable">
+                </div>
+                
+                <div class="product-info">
+                    <h2 id="product-name-en"></h2>
+                    <h3 id="product-name-tamil"></h3>
+                    <p class="price-label">Price per KG: <span id="product-price" class="price"></span></p>
+                    
+                    <div class="weight-selection">
+                        <h4>Select Weight:</h4>
+                        
+                        <!-- Quick weight buttons (optional) -->
+                        <div class="quick-weight-buttons">
+                            <button class="quick-weight-btn" onclick="setQuickWeight(0.25)">250g</button>
+                            <button class="quick-weight-btn" onclick="setQuickWeight(0.5)">500g</button>
+                            <button class="quick-weight-btn" onclick="setQuickWeight(0.75)">750g</button>
+                            <button class="quick-weight-btn" onclick="setQuickWeight(1)">1 kg</button>
+                        </div>
+                        
+                        <!-- Custom weight selector -->
+                        <div class="custom-weight-selector">
+                            <label for="custom-weight-input">Or enter custom weight (in kg):</label>
+                            <div class="weight-controls">
+                                <button class="weight-decrement-btn" onclick="decrementWeight()">-</button>
+                                <input 
+                                    type="number" 
+                                    id="custom-weight-input" 
+                                    min="0.25" 
+                                    step="0.25" 
+                                    value="1.00" 
+                                    onchange="updateWeightFromInput()"
+                                    oninput="updateWeightFromInput()"
+                                >
+                                <span class="weight-unit">kg</span>
+                                <button class="weight-increment-btn" onclick="incrementWeight()">+</button>
+                            </div>
+                            <div class="weight-increment-options">
+                                <button class="increment-option-btn" onclick="addWeight(0.25)">+0.25 kg</button>
+                                <button class="increment-option-btn" onclick="addWeight(0.5)">+0.50 kg</button>
+                                <button class="increment-option-btn" onclick="addWeight(1)">+1.00 kg</button>
+                                <button class="increment-option-btn" onclick="addWeight(2)">+2.00 kg</button>
+                            </div>
+                        </div>
+                        
+                        <div class="selected-weight-info">
+                            <p>Selected: <strong id="selected-weight">1.00 kg</strong></p>
+                            <p class="calculated-price">Price: <span id="calculated-price" class="price"></span></p>
+                        </div>
+                    </div>
+                    
+                    <button class="btn-primary" id="add-to-cart-btn">Add to Cart</button>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <footer>
+        <div class="container">
+            <p>&copy; 2024 Pushpa Vegetables. All rights reserved.</p>
+        </div>
+    </footer>
+
+    <!-- Supabase JS Library -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <!-- Supabase Configuration -->
+    <script src="supabase-config.js"></script>
+    <!-- Supabase Database Functions -->
+    <script src="supabase-db.js"></script>
+    <!-- Main Application -->
+    <script src="app.js"></script>
+    <script>
+        // Initialize Supabase
+        initSupabase();
+        
+        // Notification function
+        function showNotification(message) {
+            // Remove existing notification if any
+            const existing = document.querySelector('.notification');
+            if (existing) existing.remove();
+            
+            const notification = document.createElement('div');
+            notification.className = 'notification';
+            notification.textContent = message;
+            document.body.appendChild(notification);
+            
+            // Show notification
+            setTimeout(() => notification.classList.add('show'), 10);
+            
+            // Hide and remove after 3 seconds
+            setTimeout(() => {
+                notification.classList.remove('show');
+                setTimeout(() => notification.remove(), 300);
+            }, 3000);
+        }
+        
+        let currentProduct = null;
+        let selectedWeightKg = 1.00; // Weight in kg
+        let selectedWeight = 1000; // Weight in grams (for cart compatibility)
+
+        document.addEventListener('DOMContentLoaded', async function() {
+            updateCartCount();
+            await loadProduct();
+            
+            // Initialize weight input
+            const weightInput = document.getElementById('custom-weight-input');
+            if (weightInput) {
+                weightInput.addEventListener('blur', function() {
+                    if (this.value < 0.25) {
+                        this.value = 0.25;
+                        selectedWeightKg = 0.25;
+                    }
+                    updateWeightFromInput();
+                });
+            }
+            
+            // Add to cart button
+            document.getElementById('add-to-cart-btn').addEventListener('click', async function() {
+                if (currentProduct) {
+                    // Convert kg to grams for cart
+                    selectedWeight = Math.round(selectedWeightKg * 1000);
+                    const multiplier = selectedWeightKg; // Multiplier is the weight in kg
+                    await addToCart(currentProduct.id, selectedWeight, multiplier);
+                    showNotification('✓ Added to cart successfully!');
+                }
+            });
+        });
+        
+        function setQuickWeight(kg) {
+            try {
+                selectedWeightKg = Math.max(0.25, kg || 1);
+                const input = document.getElementById('custom-weight-input');
+                if (input) {
+                    input.value = selectedWeightKg.toFixed(2);
+                }
+                updateCalculatedPrice();
+            } catch(error) {
+                console.error('Error setting quick weight:', error);
+            }
+        }
+        
+        function incrementWeight() {
+            try {
+                selectedWeightKg = (selectedWeightKg || 1) + 0.25;
+                if (selectedWeightKg < 0.25) selectedWeightKg = 0.25;
+                const input = document.getElementById('custom-weight-input');
+                if (input) {
+                    input.value = selectedWeightKg.toFixed(2);
+                }
+                updateCalculatedPrice();
+            } catch(error) {
+                console.error('Error incrementing weight:', error);
+            }
+        }
+        
+        function decrementWeight() {
+            try {
+                selectedWeightKg = (selectedWeightKg || 1) - 0.25;
+                if (selectedWeightKg < 0.25) selectedWeightKg = 0.25;
+                const input = document.getElementById('custom-weight-input');
+                if (input) {
+                    input.value = selectedWeightKg.toFixed(2);
+                }
+                updateCalculatedPrice();
+            } catch(error) {
+                console.error('Error decrementing weight:', error);
+            }
+        }
+        
+        function addWeight(kg) {
+            try {
+                selectedWeightKg = (selectedWeightKg || 1) + (kg || 0);
+                if (selectedWeightKg < 0.25) selectedWeightKg = 0.25;
+                const input = document.getElementById('custom-weight-input');
+                if (input) {
+                    input.value = selectedWeightKg.toFixed(2);
+                }
+                updateCalculatedPrice();
+            } catch(error) {
+                console.error('Error adding weight:', error);
+            }
+        }
+        
+        function updateWeightFromInput() {
+            try {
+                const input = document.getElementById('custom-weight-input');
+                if (!input) return;
+                
+                const value = parseFloat(input.value);
+                if (!isNaN(value) && value >= 0.25) {
+                    selectedWeightKg = Math.round(value * 4) / 4; // Round to nearest 0.25
+                    input.value = selectedWeightKg.toFixed(2);
+                    updateCalculatedPrice();
+                } else if (value < 0.25) {
+                    selectedWeightKg = 0.25;
+                    input.value = '0.25';
+                    updateCalculatedPrice();
+                }
+            } catch(error) {
+                console.error('Error updating weight from input:', error);
+            }
+        }
+        
+        window.setQuickWeight = setQuickWeight;
+        window.incrementWeight = incrementWeight;
+        window.decrementWeight = decrementWeight;
+        window.addWeight = addWeight;
+        window.updateWeightFromInput = updateWeightFromInput;
+
+        async function loadProduct() {
+            try {
+                const urlParams = new URLSearchParams(window.location.search);
+                const productId = parseInt(urlParams.get('id'));
+                
+                if (isNaN(productId)) {
+                    const productDetails = document.getElementById('product-details');
+                    if (productDetails) {
+                        productDetails.innerHTML = '<p>Invalid product ID. <a href="index.html">Go back to home</a></p>';
+                    }
+                    return;
+                }
+                
+                const product = await getVegetableById(productId);
+                if (!product) {
+                    const productDetails = document.getElementById('product-details');
+                    if (productDetails) {
+                        productDetails.innerHTML = '<p>Product not found. <a href="index.html">Go back to home</a></p>';
+                    }
+                    return;
+                }
+                
+                currentProduct = product;
+                
+                const productImg = document.getElementById('product-img');
+                const nameEn = document.getElementById('product-name-en');
+                const nameTamil = document.getElementById('product-name-tamil');
+                const price = document.getElementById('product-price');
+                
+                if (productImg) {
+                    productImg.src = encodeImagePath(product.image);
+                    productImg.onerror = function() {
+                        this.src = 'data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'400\' height=\'400\'%3E%3Crect fill=\'%23ddd\' width=\'400\' height=\'400\'/%3E%3Ctext x=\'50%25\' y=\'50%25\' text-anchor=\'middle\' dy=\'.3em\' fill=\'%23999\' font-size=\'20\'%3ENo Image%3C/text%3E%3C/svg%3E';
+                    };
+                }
+                if (nameEn) nameEn.textContent = product.nameEn || 'Unknown';
+                if (nameTamil) nameTamil.textContent = product.nameTamil || '';
+                if (price) price.textContent = '₹' + (product.price || 0);
+                
+                updateCalculatedPrice();
+            } catch(error) {
+                console.error('Error loading product:', error);
+                const productDetails = document.getElementById('product-details');
+                if (productDetails) {
+                    productDetails.innerHTML = '<p>Error loading product. <a href="index.html">Go back to home</a></p>';
+                }
+            }
+        }
+
+        function updateCalculatedPrice() {
+            try {
+                if (currentProduct) {
+                    // Calculate price: price per kg * weight in kg
+                    const calculated = (currentProduct.price || 0) * (selectedWeightKg || 1);
+                    const calculatedPriceEl = document.getElementById('calculated-price');
+                    if (calculatedPriceEl) {
+                        calculatedPriceEl.textContent = '₹' + calculated.toFixed(2);
+                    }
+                    
+                    // Display weight in kg
+                    const weightText = (selectedWeightKg || 1).toFixed(2) + ' kg';
+                    const selectedWeightEl = document.getElementById('selected-weight');
+                    if (selectedWeightEl) {
+                        selectedWeightEl.textContent = weightText;
+                    }
+                }
+            } catch(error) {
+                console.error('Error updating calculated price:', error);
+            }
+        }
+    </script>
+</body>
+</html>
+

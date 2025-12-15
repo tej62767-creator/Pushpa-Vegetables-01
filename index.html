@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pushpa Vegetables - Fresh Vegetables Online</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <header>
+        <div class="container">
+            <h1>🌿 Pushpa Vegetables</h1>
+            <nav>
+                <a href="index.html">Home</a>
+                <a href="cart.html">
+                    Cart (<span id="cart-count">0</span>)
+                </a>
+                <a href="history.html">Orders</a>
+                <a href="admin.html">Admin</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="container">
+        <section class="hero">
+            <h2>Fresh Vegetables Delivered to Your Door</h2>
+            <p>Quality vegetables at affordable prices</p>
+        </section>
+
+        <section class="vegetables-grid" id="vegetables-grid">
+            <!-- Vegetables will be loaded dynamically -->
+        </section>
+    </main>
+
+    <footer>
+        <div class="container">
+            <p>&copy; 2024 Pushpa Vegetables. All rights reserved.</p>
+        </div>
+    </footer>
+
+    <!-- Supabase JS Library -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <!-- Supabase Configuration -->
+    <script src="supabase-config.js"></script>
+    <!-- Supabase Database Functions -->
+    <script src="supabase-db.js"></script>
+    <!-- Main Application -->
+    <script src="app.js"></script>
+    <script>
+        // Initialize Supabase and load vegetables on page load
+        document.addEventListener('DOMContentLoaded', async function() {
+            try {
+                // Initialize Supabase
+                if (typeof initSupabase === 'function') {
+                    initSupabase();
+                }
+                
+                // Ensure vegetables are initialized
+                const stored = localStorage.getItem('vegetables');
+                if (!stored) {
+                    console.log('Initializing vegetables in localStorage');
+                    const initialVeggies = [
+                        {id: 1, nameEn: "Tomato", nameTamil: "தக்காளி", price: 40, image: "tomoto.jpg"},
+                        {id: 2, nameEn: "Onion", nameTamil: "வெங்காயம்", price: 35, image: "onion.jpg"},
+                        {id: 3, nameEn: "Potato", nameTamil: "உருளைக்கிழங்கு", price: 30, image: "potato.jpg"},
+                        {id: 4, nameEn: "Carrot", nameTamil: "கேரட்", price: 50, image: "https://images.unsplash.com/photo-1598170845058-32b9d6a5da37?w=400&h=400&fit=crop"},
+                        {id: 5, nameEn: "Cabbage", nameTamil: "முட்டைக்கோசு", price: 25, image: "cabbage.png"},
+                        {id: 6, nameEn: "Cauliflower", nameTamil: "பூக்கோசு", price: 45, image: "cauliflower.jpg"},
+                        {id: 7, nameEn: "Brinjal", nameTamil: "கத்தரிக்காய்", price: 35, image: "brinjal.jpg"},
+                        {id: 8, nameEn: "Ladies Finger", nameTamil: "வெண்டைக்காய்", price: 40, image: "ladies finger.jpg"},
+                        {id: 9, nameEn: "Beans", nameTamil: "பீன்ஸ்", price: 60, image: "beans.jpg"},
+                        {id: 10, nameEn: "Cucumber", nameTamil: "வெள்ளரிக்காய்", price: 30, image: "cucumber.jpg"},
+                        {id: 11, nameEn: "Spinach", nameTamil: "கீரை", price: 25, image: "https://images.unsplash.com/photo-1576045057995-568f588f82fb?w=400&h=400&fit=crop"},
+                        {id: 12, nameEn: "Radish", nameTamil: "முள்ளங்கி", price: 30, image: "radish.jpg"}
+                    ];
+                    localStorage.setItem('vegetables', JSON.stringify(initialVeggies));
+                }
+                
+                // Load vegetables
+                if (typeof displayVegetables === 'function') {
+                    await displayVegetables();
+                }
+                
+                // Update cart count
+                if (typeof updateCartCount === 'function') {
+                    updateCartCount();
+                }
+            } catch (error) {
+                console.error('Error initializing page:', error);
+            }
+        });
+    </script>
+</body>
+</html>
+

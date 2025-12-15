@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Order History - Pushpa Vegetables</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <!-- PIN Login Modal -->
+    <div id="pin-modal" class="pin-modal">
+        <div class="pin-modal-content">
+            <div class="pin-icon">🔒</div>
+            <h2>Order Access</h2>
+            <p>Enter PIN to view orders</p>
+            <form id="pin-form">
+                <div class="form-group">
+                    <input type="password" id="pin-input" placeholder="Enter PIN" maxlength="4" autocomplete="off" required>
+                    <p id="pin-error" class="error-message"></p>
+                </div>
+                <button type="submit" class="btn-primary btn-full">Login</button>
+            </form>
+            <a href="index.html" class="back-link">← Back to Home</a>
+        </div>
+    </div>
+
+    <div id="order-content" style="display: none;">
+        <header>
+            <div class="container">
+                <h1>🌿 Pushpa Vegetables</h1>
+                <nav>
+                    <a href="index.html">Home</a>
+                    <a href="cart.html">
+                        Cart (<span id="cart-count">0</span>)
+                    </a>
+                    <a href="history.html" class="active">Orders</a>
+                    <a href="admin.html">Admin</a>
+                    <a href="#" onclick="logoutOrder(); return false;" style="color: #ff6b6b;">Logout</a>
+                </nav>
+            </div>
+        </header>
+
+        <main class="container">
+            <h2>Order History</h2>
+        
+        <div class="history-container" id="history-container">
+            <!-- Orders will be loaded dynamically -->
+        </div>
+        
+        <div class="empty-history" id="empty-history" style="display: none;">
+            <div class="empty-history-content">
+                <div class="empty-icon">📦</div>
+                <h3>No orders found</h3>
+                <p>You haven't placed any orders yet.</p>
+                <a href="index.html" class="btn-primary">Start Shopping</a>
+            </div>
+        </div>
+        </main>
+
+        <footer>
+            <div class="container">
+                <p>&copy; 2024 Pushpa Vegetables. All rights reserved.</p>
+            </div>
+        </footer>
+    </div>
+
+    <!-- Supabase JS Library -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <!-- Supabase Configuration -->
+    <script src="supabase-config.js"></script>
+    <!-- Supabase Database Functions -->
+    <script src="supabase-db.js"></script>
+    <!-- Main Application -->
+    <script src="app.js"></script>
+    <script>
+        // Order PIN - Security Code: 0403 (Same as Admin PIN)
+        const ORDER_PIN = '0403';
+        
+        // Check if already authenticated
+        document.addEventListener('DOMContentLoaded', async function() {
+            // Initialize Supabase
+            initSupabase();
+            const isAuthenticated = sessionStorage.getItem('orderAuthenticated') === 'true';
+            
+            if (isAuthenticated) {
+                showOrderContent();
+            } else {
+                showPinModal();
+            }
+            
+            // PIN validation function
+            function validateAndLogin() {
+                const pinInput = document.getElementById('pin-input');
+                const errorMsg = document.getElementById('pin-error');
+                
+                if (!pinInput) {
+                    console.error('PIN input not found');
+                    alert('Error: PIN input field not found. Please refresh the page.');
+                    return false;
+                }
+                
+                const enteredPin = pinInput.value.trim();
+                
+                console.log('=== PIN Validation ===');
+                console.log('Entered PIN:', enteredPin, 'Length:', enteredPin.length);
+                console.log('Expected PIN:', ORDER_PIN, 'Length:', ORDER_PIN.length);
+                console.log('Match:', enteredPin === ORDER_PIN);
+                
+                if (enteredPin === ORDER_PIN) {
+                    console.log('PIN correct! Authenticating...');
+                    sessionStorage.setItem('orderAuthenticated', 'true');
+                    
+                    // Clear error message
+                    if (errorMsg) errorMsg.textContent = '';
+                    
+                    // Hide modal first
+                    hidePinModal();
+                    console.log('Modal hidden, showing order content...');
+                    
+                    // Show order content
+                    setTimeout(() => {
+                        showOrderContent();
+                        console.log('Order content should be visible now');
+                    }, 100);
+                    
+                    return true;
+                } else {
+                    console.log('PIN incorrect!');
+                    if (errorMsg) {
+                        errorMsg.textContent = 'Incorrect PIN. Please try again.';
+                    }
+                    pinInput.value = '';
+                    pinInput.focus();
+                    // Shake animation
+                    pinInput.classList.add('shake');
+                    setTimeout(() => {
+                        pinInput.classList.remove('shake');
+                    }, 500);
+                    return false;
+                }
+            }
+            
+            // PIN form submission
+            const pinForm = document.getElementById('pin-form');
+            const pinInput = document.getElementById('pin-input');
+            const loginBtn = document.querySelector('#pin-form button[type="submit"]');
+            
+            // Form submit handler
+            if (pinForm) {
+                pinForm.addEventListener('submit', function(e) {
+                    e.preventDefault();
+                    validateAndLogin();
+                });
+            }
+            
+            // PIN input setup
+            if (pinInput) {
+                // Enter key handler
+                pinInput.addEventListener('keypress', function(e) {
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        validateAndLogin();
+                    }
+                });
+                
+                // Allow only numbers
+                pinInput.addEventListener('input', function(e) {
+                    this.value = this.value.replace(/[^0-9]/g, '');
+                });
+                
+                // Focus on PIN input
+                setTimeout(() => {
+                    pinInput.focus();
+                }, 100);
+            }
+            
+            // Login button click handler (backup)
+            if (loginBtn) {
+                loginBtn.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    validateAndLogin();
+                });
+            }
+        });
+        
+        function showPinModal() {
+            document.getElementById('pin-modal').style.display = 'flex';
+            document.getElementById('order-content').style.display = 'none';
+        }
+        
+        function hidePinModal() {
+            document.getElementById('pin-modal').style.display = 'none';
+        }
+        
+        function showOrderContent() {
+            console.log('showOrderContent called');
+            
+            const pinModal = document.getElementById('pin-modal');
+            const orderContent = document.getElementById('order-content');
+            
+            console.log('pinModal:', pinModal);
+            console.log('orderContent:', orderContent);
+            
+            // Hide PIN modal
+            if (pinModal) {
+                pinModal.style.display = 'none';
+                console.log('PIN modal hidden');
+            }
+            
+            // Show order content
+            if (orderContent) {
+                orderContent.style.display = 'block';
+                console.log('Order content shown');
+            } else {
+                console.error('Order content div not found!');
+                return;
+            }
+            
+            // Initialize functions with delay to ensure DOM is ready
+            setTimeout(() => {
+                try {
+                    // Update cart count
+                    if (typeof updateCartCount === 'function') {
+                        updateCartCount();
+                        console.log('Cart count updated');
+                    }
+                } catch(e) {
+                    console.error('Error updating cart count:', e);
+                }
+                
+                // Display history
+                displayHistory().catch(e => console.error('Error displaying history:', e));
+            }, 200);
+        }
+        
+        function logoutOrder() {
+            if (confirm('Are you sure you want to logout?')) {
+                sessionStorage.removeItem('orderAuthenticated');
+                window.location.reload();
+            }
+        }
+        
+        function formatWeightForDisplay(weightInGrams) {
+            if (weightInGrams >= 1000) {
+                const kg = weightInGrams / 1000;
+                return kg.toFixed(2) + ' kg';
+            } else {
+                return weightInGrams + ' grams';
+            }
+        }
+        
+        async function displayHistory() {
+            try {
+                const history = await getOrderHistory();
+                const historyContainer = document.getElementById('history-container');
+                const emptyHistoryDiv = document.getElementById('empty-history');
+                
+                if (!historyContainer || !emptyHistoryDiv) {
+                    console.error('History container elements not found');
+                    return;
+                }
+                
+                if (!history || history.length === 0) {
+                    historyContainer.style.display = 'none';
+                    emptyHistoryDiv.style.display = 'block';
+                    return;
+                }
+                
+                historyContainer.style.display = 'block';
+                emptyHistoryDiv.style.display = 'none';
+                
+                // Sort by date (newest first)
+                history.sort((a, b) => {
+                    try {
+                        return new Date(b.date || 0) - new Date(a.date || 0);
+                    } catch(e) {
+                        return 0;
+                    }
+                });
+                
+                historyContainer.innerHTML = '';
+                
+                history.forEach(order => {
+                    try {
+                        const orderDiv = document.createElement('div');
+                        orderDiv.className = 'order-card';
+                        
+                        const orderDate = new Date(order.date || Date.now());
+                        const formattedDate = orderDate.toLocaleString('en-IN', {
+                            day: '2-digit',
+                            month: 'short',
+                            year: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit'
+                        });
+                        
+                        let itemsHtml = '';
+                        if (order.items && Array.isArray(order.items)) {
+                            order.items.forEach(item => {
+                                const product = getVegetableById(item.productId);
+                                if (product) {
+                                    const itemPrice = (product.price || 0) * (item.multiplier || 1) * (item.quantity || 1);
+                                    const weightText = (item.weight === 1000 || item.weight >= 1000) ? '1 kg' : (item.weight || 0) + ' grams';
+                                    itemsHtml += `
+                                        <div class="history-item">
+                                            <img src="${encodeImagePath(product.image)}" alt="${product.nameEn || 'Product'}" onerror="this.src='data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'80\' height=\'80\'%3E%3Crect fill=\'%23ddd\' width=\'80\' height=\'80\'/%3E%3Ctext x=\'50%25\' y=\'50%25\' text-anchor=\'middle\' dy=\'.3em\' fill=\'%23999\'%3ENo Image%3C/text%3E%3C/svg%3E'">
+                                            <div class="item-info">
+                                                <h4>${product.nameEn || 'Unknown'}</h4>
+                                                <p class="tamil-name">${product.nameTamil || ''}</p>
+                                                <p>${weightText} × ${item.quantity || 1}</p>
+                                            </div>
+                                            <p class="item-price">₹${itemPrice.toFixed(2)}</p>
+                                        </div>
+                                    `;
+                                }
+                            });
+                        }
+                        
+                        orderDiv.innerHTML = `
+                            <div class="order-header">
+                                <div>
+                                    <h3>Order #${order.orderId || 'N/A'}</h3>
+                                    <p class="order-date">${formattedDate}</p>
+                                </div>
+                                <div style="text-align: right;">
+                                    <div class="order-total">
+                                        <strong>Total: ₹${(order.total || 0).toFixed(2)}</strong>
+                                    </div>
+                                    <div style="margin-top: 0.5rem;">
+                                        <span class="status-badge" style="background: #4CAF50;">
+                                            Confirmed
+                                        </span>
+                                    </div>
+                                    <button class="btn-delete" onclick="deleteOrderHandler(${order.orderId || 0})" style="margin-top: 0.5rem;">
+                                        Delete Order
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="order-items">
+                                ${itemsHtml || '<p>No items found in this order.</p>'}
+                            </div>
+                        `;
+                        
+                        historyContainer.appendChild(orderDiv);
+                    } catch(orderError) {
+                        console.error('Error displaying order:', orderError, order);
+                    }
+                });
+                
+                console.log('History displayed successfully');
+            } catch(e) {
+                console.error('Error displaying history:', e);
+                const historyContainer = document.getElementById('history-container');
+                const emptyHistoryDiv = document.getElementById('empty-history');
+                if (historyContainer) historyContainer.innerHTML = '<p style="text-align: center; padding: 2rem; color: #f44336;">Error loading order history. Please refresh the page.</p>';
+                if (emptyHistoryDiv) emptyHistoryDiv.style.display = 'none';
+            }
+        }
+        
+        function deleteOrderHandler(orderId) {
+            // Convert to number to ensure proper comparison
+            const orderIdNum = parseInt(orderId, 10);
+            
+            if (isNaN(orderIdNum)) {
+                alert('Invalid order ID. Please try again.');
+                return;
+            }
+            
+            if (confirm('Are you sure you want to delete this order? This action cannot be undone.')) {
+                try {
+                    // Get current history before deletion
+                    const historyBefore = getOrderHistory();
+                    const beforeCount = historyBefore.length;
+                    
+                    // Delete from localStorage using app.js function
+                    if (typeof deleteOrderFromHistory === 'function') {
+                        deleteOrderFromHistory(orderIdNum);
+                    } else if (typeof deleteOrder === 'function') {
+                        deleteOrder(orderIdNum);
+                    } else {
+                        // Manual deletion if function doesn't exist
+                        const history = getOrderHistory();
+                        const filtered = history.filter(o => parseInt(o.orderId, 10) !== orderIdNum);
+                        localStorage.setItem('history', JSON.stringify(filtered));
+                    }
+                    
+                    // Get history after deletion
+                    const historyAfter = getOrderHistory();
+                    const afterCount = historyAfter.length;
+                    
+                    // Check if deletion was successful
+                    if (afterCount < beforeCount) {
+                        // Success - refresh display
+                        displayHistory();
+                        showNotification('Order deleted successfully');
+                    } else {
+                        // Check if order still exists
+                        const orderStillExists = historyAfter.some(o => parseInt(o.orderId, 10) === orderIdNum);
+                        
+                        if (orderStillExists) {
+                            alert('Error: Order could not be deleted. The order may not exist or there was an issue with localStorage.');
+                            console.error('Order deletion failed. Order ID:', orderIdNum);
+                        } else {
+                            // Order was already deleted or didn't exist
+                            displayHistory();
+                            showNotification('Order removed');
+                        }
+                    }
+                } catch (error) {
+                    console.error('Error deleting order:', error);
+                    alert('An error occurred while deleting the order: ' + error.message);
+                }
+            }
+        }
+        
+        function showNotification(message) {
+            // Remove existing notification if any
+            const existing = document.querySelector('.notification');
+            if (existing) existing.remove();
+            
+            const notification = document.createElement('div');
+            notification.className = 'notification';
+            notification.textContent = message;
+            document.body.appendChild(notification);
+            
+            // Show notification
+            setTimeout(() => notification.classList.add('show'), 10);
+            
+            // Hide and remove after 2 seconds
+            setTimeout(() => {
+                notification.classList.remove('show');
+                setTimeout(() => notification.remove(), 300);
+            }, 2000);
+        }
+        
+        window.deleteOrderHandler = deleteOrderHandler;
+    </script>
+</body>
+</html>
+

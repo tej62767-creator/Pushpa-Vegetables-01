@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Panel - Pushpa Vegetables</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <!-- PIN Login Modal -->
+    <div id="pin-modal" class="pin-modal">
+        <div class="pin-modal-content">
+            <div class="pin-icon">🔒</div>
+            <h2>Admin Access</h2>
+            <p>Enter PIN to access admin panel</p>
+            <form id="pin-form">
+                <div class="form-group">
+                    <input type="password" id="pin-input" placeholder="Enter PIN" maxlength="4" autocomplete="off" required>
+                    <p id="pin-error" class="error-message"></p>
+                </div>
+                <button type="submit" class="btn-primary btn-full">Login</button>
+            </form>
+            <a href="index.html" class="back-link">← Back to Home</a>
+        </div>
+    </div>
+
+    <div id="admin-content" style="display: none;">
+        <header>
+            <div class="container">
+                <h1>🌿 Pushpa Vegetables</h1>
+                <nav>
+                    <a href="index.html">Home</a>
+                    <a href="cart.html">
+                        Cart (<span id="cart-count">0</span>)
+                    </a>
+                    <a href="history.html">Orders</a>
+                    <a href="admin.html" class="active">Admin</a>
+                    <a href="#" onclick="logoutAdmin(); return false;" style="color: #ff6b6b;">Logout</a>
+                </nav>
+            </div>
+        </header>
+
+        <main class="container">
+            <h2>Admin Panel - Manage Vegetables</h2>
+            
+            <!-- Statistics Section -->
+            <div class="stats-section">
+                <h3>Total Orders & Sales Statistics</h3>
+                <div class="stats-filters">
+                    <button class="filter-btn active" data-period="day" onclick="showStats('day', this)">Today</button>
+                    <button class="filter-btn" data-period="week" onclick="showStats('week', this)">This Week</button>
+                    <button class="filter-btn" data-period="month" onclick="showStats('month', this)">This Month</button>
+                    <button class="filter-btn" data-period="all" onclick="showStats('all', this)">All Time</button>
+                </div>
+                
+                <div class="stats-cards" id="stats-cards">
+                    <!-- Statistics will be loaded dynamically -->
+                </div>
+                
+                <div class="vegetable-sales-section">
+                    <h4>Vegetable Sales Breakdown</h4>
+                    <div class="sales-table-container">
+                        <table class="sales-table" id="sales-table">
+                            <thead>
+                                <tr>
+                                    <th>Vegetable</th>
+                                    <th>Quantity Sold</th>
+                                    <th>Total Revenue</th>
+                                </tr>
+                            </thead>
+                            <tbody id="sales-table-body">
+                                <!-- Sales data will be loaded dynamically -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        
+        <div class="admin-layout">
+            <div class="admin-form-section">
+                <div class="form-card">
+                    <h3 id="form-title">Add New Vegetable</h3>
+                    <form id="vegetable-form">
+                        <input type="hidden" id="edit-id">
+                        
+                        <div class="form-group">
+                            <label for="name-en">English Name:</label>
+                            <input type="text" id="name-en" required>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label for="name-tamil">Tamil Name:</label>
+                            <input type="text" id="name-tamil" required>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label for="price">Price per KG (₹):</label>
+                            <input type="number" id="price" step="0.01" min="0" required>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label for="image">Image URL or Filename:</label>
+                            <input type="text" id="image" required>
+                            <small>Use local image filename (e.g., "tomato.jpg") or online image URLs from Pinterest, Unsplash, Pixabay, etc.</small>
+                            <small style="display: block; margin-top: 0.3rem; color: #2196F3;">
+                                💡 Tip: For local images, just use the filename like "vegetable.jpg" (image must be in the same folder)
+                            </small>
+                        </div>
+                        
+                        <div class="form-actions">
+                            <button type="submit" class="btn-primary" id="submit-btn">Add Vegetable</button>
+                            <button type="button" class="btn-secondary" id="cancel-btn" style="display: none;" onclick="cancelEdit()">Cancel</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+            
+            <div class="admin-list-section">
+                <h3>All Vegetables</h3>
+                <div class="vegetables-list" id="admin-vegetables-list">
+                    <!-- Vegetables will be loaded dynamically -->
+                </div>
+            </div>
+        </div>
+        </main>
+
+        <footer>
+            <div class="container">
+                <p>&copy; 2024 Pushpa Vegetables. All rights reserved.</p>
+            </div>
+        </footer>
+    </div>
+
+    <!-- Supabase JS Library -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <!-- Supabase Configuration -->
+    <script src="supabase-config.js"></script>
+    <!-- Supabase Database Functions -->
+    <script src="supabase-db.js"></script>
+    <!-- Main Application -->
+    <script src="app.js"></script>
+    <script>
+        // Admin PIN - Security Code: 0403
+        const ADMIN_PIN = '0403';
+        
+        // Check if already authenticated
+        document.addEventListener('DOMContentLoaded', async function() {
+            // Initialize Supabase
+            initSupabase();
+            const isAuthenticated = sessionStorage.getItem('adminAuthenticated') === 'true';
+            
+            if (isAuthenticated) {
+                showAdminContent();
+            } else {
+                showPinModal();
+            }
+            
+            // PIN validation function
+            function validateAndLogin() {
+                const pinInput = document.getElementById('pin-input');
+                const errorMsg = document.getElementById('pin-error');
+                
+                if (!pinInput) {
+                    console.error('PIN input not found');
+                    alert('Error: PIN input field not found. Please refresh the page.');
+                    return false;
+                }
+                
+                const enteredPin = pinInput.value.trim();
+                
+                console.log('=== PIN Validation ===');
+                console.log('Entered PIN:', enteredPin, 'Length:', enteredPin.length);
+                console.log('Expected PIN:', ADMIN_PIN, 'Length:', ADMIN_PIN.length);
+                console.log('Match:', enteredPin === ADMIN_PIN);
+                
+                if (enteredPin === ADMIN_PIN) {
+                    console.log('PIN correct! Authenticating...');
+                    sessionStorage.setItem('adminAuthenticated', 'true');
+                    
+                    // Clear error message
+                    if (errorMsg) errorMsg.textContent = '';
+                    
+                    // Hide modal first
+                    hidePinModal();
+                    console.log('Modal hidden, showing admin content...');
+                    
+                    // Show admin content
+                    setTimeout(() => {
+                        showAdminContent();
+                        console.log('Admin content should be visible now');
+                    }, 100);
+                    
+                    return true;
+                } else {
+                    console.log('PIN incorrect!');
+                    if (errorMsg) {
+                        errorMsg.textContent = 'Incorrect PIN. Please try again.';
+                    }
+                    pinInput.value = '';
+                    pinInput.focus();
+                    // Shake animation
+                    pinInput.classList.add('shake');
+                    setTimeout(() => {
+                        pinInput.classList.remove('shake');
+                    }, 500);
+                    return false;
+                }
+            }
+            
+            // PIN form submission
+            const pinForm = document.getElementById('pin-form');
+            if (pinForm) {
+                pinForm.addEventListener('submit', function(e) {
+                    e.preventDefault();
+                    validateAndLogin();
+                });
+            }
+            
+            // PIN input setup
+            const pinInput = document.getElementById('pin-input');
+            if (pinInput) {
+                // Enter key handler
+                pinInput.addEventListener('keypress', function(e) {
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        validateAndLogin();
+                    }
+                });
+                
+                // Allow only numbers
+                pinInput.addEventListener('input', function(e) {
+                    this.value = this.value.replace(/[^0-9]/g, '');
+                });
+                
+                // Focus on PIN input
+                setTimeout(() => {
+                    pinInput.focus();
+                }, 100);
+            }
+            
+            // Login button click handler (backup)
+            const loginBtn = document.querySelector('#pin-form button[type="submit"]');
+            if (loginBtn) {
+                loginBtn.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    validateAndLogin();
+                });
+            }
+        });
+        
+        function showPinModal() {
+            document.getElementById('pin-modal').style.display = 'flex';
+            document.getElementById('admin-content').style.display = 'none';
+        }
+        
+        function hidePinModal() {
+            document.getElementById('pin-modal').style.display = 'none';
+        }
+        
+        function showAdminContent() {
+            console.log('showAdminContent called');
+            
+            const pinModal = document.getElementById('pin-modal');
+            const adminContent = document.getElementById('admin-content');
+            
+            console.log('pinModal:', pinModal);
+            console.log('adminContent:', adminContent);
+            
+            // Hide PIN modal
+            if (pinModal) {
+                pinModal.style.display = 'none';
+                console.log('PIN modal hidden');
+            }
+            
+            // Show admin content
+            if (adminContent) {
+                adminContent.style.display = 'block';
+                console.log('Admin content shown');
+            } else {
+                console.error('Admin content div not found!');
+                return;
+            }
+            
+            // Verify authentication is set
+            if (sessionStorage.getItem('adminAuthenticated') !== 'true') {
+                console.warn('Admin not authenticated, setting authentication...');
+                sessionStorage.setItem('adminAuthenticated', 'true');
+            }
+            
+            // Initialize admin functions with delay to ensure DOM is ready
+            setTimeout(() => {
+                try {
+                    // Update cart count
+                    if (typeof updateCartCount === 'function') {
+                        updateCartCount();
+                        console.log('Cart count updated');
+                    }
+                } catch(e) {
+                    console.error('Error updating cart count:', e);
+                }
+                
+                try {
+                    // Display vegetables
+                    if (typeof displayAdminVegetables === 'function') {
+                        displayAdminVegetables().catch(e => console.error('Error in displayAdminVegetables:', e));
+                        console.log('Vegetables displayed');
+                    } else {
+                        console.error('displayAdminVegetables function not found');
+                    }
+                } catch(e) {
+                    console.error('Error displaying vegetables:', e);
+                }
+                
+                // Setup form handler
+                const vegForm = document.getElementById('vegetable-form');
+                if (vegForm) {
+                    // Remove existing listeners to avoid duplicates
+                    const newForm = vegForm.cloneNode(true);
+                    vegForm.parentNode.replaceChild(newForm, vegForm);
+                    
+                    document.getElementById('vegetable-form').addEventListener('submit', function(e) {
+                        e.preventDefault();
+                        if (typeof handleFormSubmit === 'function') {
+                            handleFormSubmit();
+                        } else {
+                            console.error('handleFormSubmit function not found');
+                            alert('Error: Form submission handler not available. Please refresh the page.');
+                        }
+                    });
+                    console.log('Form handler attached');
+                }
+                
+                // Initialize stats
+                try {
+                    if (typeof showStats === 'function') {
+                        showStats('day');
+                        console.log('Stats initialized');
+                    }
+                } catch(e) {
+                    console.error('Error initializing stats:', e);
+                }
+            }, 200);
+        }
+        
+        function showStats(period, buttonElement) {
+            try {
+                // Update active button
+                document.querySelectorAll('.filter-btn').forEach(btn => {
+                    btn.classList.remove('active');
+                });
+                if (buttonElement) {
+                    buttonElement.classList.add('active');
+                } else {
+                    // Fallback if button not provided
+                    const periodButton = document.querySelector(`[data-period="${period}"]`);
+                    if (periodButton) {
+                        periodButton.classList.add('active');
+                    }
+                }
+                
+                // Calculate statistics
+                if (typeof calculateStatistics !== 'function') {
+                    console.error('calculateStatistics function not found');
+                    return;
+                }
+                
+                const stats = calculateStatistics(period);
+                
+                // Display statistics cards
+                const statsCards = document.getElementById('stats-cards');
+                if (statsCards) {
+                    statsCards.innerHTML = `
+                        <div class="stat-card">
+                            <div class="stat-icon">📦</div>
+                            <div class="stat-value">${stats.totalOrders}</div>
+                            <div class="stat-label">Total Orders</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-icon">💰</div>
+                            <div class="stat-value">₹${stats.totalRevenue.toFixed(2)}</div>
+                            <div class="stat-label">Total Revenue</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-icon">🥬</div>
+                            <div class="stat-value">${stats.totalItems}</div>
+                            <div class="stat-label">Items Sold</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-icon">📊</div>
+                            <div class="stat-value">₹${stats.averageOrder.toFixed(2)}</div>
+                            <div class="stat-label">Avg Order Value</div>
+                        </div>
+                    `;
+                }
+                
+                // Display vegetable sales breakdown
+                if (typeof displayVegetableSales === 'function') {
+                    // Store full data for "View More" functionality
+                    fullVegetableSalesData = stats.vegetableSales;
+                    displayVegetableSales(stats.vegetableSales);
+                }
+            } catch(e) {
+                console.error('Error in showStats:', e);
+            }
+        }
+        
+        function calculateStatistics(period) {
+            const history = getOrderHistory();
+            const vegetables = getAllVegetables();
+            
+            // Filter orders by period
+            const now = new Date();
+            let startDate;
+            
+            switch(period) {
+                case 'day':
+                    startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+                    break;
+                case 'week':
+                    startDate = new Date(now);
+                    startDate.setDate(now.getDate() - 7);
+                    break;
+                case 'month':
+                    startDate = new Date(now.getFullYear(), now.getMonth(), 1);
+                    break;
+                case 'all':
+                default:
+                    startDate = new Date(0); // Beginning of time
+                    break;
+            }
+            
+            const filteredOrders = history.filter(order => {
+                const orderDate = new Date(order.date);
+                return orderDate >= startDate;
+            });
+            
+            // Calculate totals
+            let totalOrders = filteredOrders.length;
+            let totalRevenue = 0;
+            let totalItems = 0;
+            const vegetableSales = {};
+            
+            filteredOrders.forEach(order => {
+                totalRevenue += order.total || 0;
+                
+                order.items.forEach(item => {
+                    const product = getVegetableById(item.productId);
+                    if (product) {
+                        totalItems += item.quantity;
+                        
+                        // Calculate quantity in kg
+                        const quantityKg = (item.weight * item.quantity) / 1000;
+                        
+                        if (!vegetableSales[product.id]) {
+                            vegetableSales[product.id] = {
+                                name: product.nameEn,
+                                nameTamil: product.nameTamil,
+                                quantity: 0,
+                                revenue: 0
+                            };
+                        }
+                        
+                        vegetableSales[product.id].quantity += quantityKg;
+                        vegetableSales[product.id].revenue += (product.price * item.multiplier * item.quantity);
+                    }
+                });
+            });
+            
+            const averageOrder = totalOrders > 0 ? totalRevenue / totalOrders : 0;
+            
+            // Convert vegetableSales object to array and sort by revenue
+            const vegetableSalesArray = Object.values(vegetableSales).sort((a, b) => b.revenue - a.revenue);
+            
+            return {
+                totalOrders,
+                totalRevenue,
+                totalItems,
+                averageOrder,
+                vegetableSales: vegetableSalesArray
+            };
+        }
+        
+        function displayVegetableSales(vegetableSales) {
+            const tbody = document.getElementById('sales-table-body');
+            
+            if (vegetableSales.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="3" style="text-align: center; padding: 2rem;">No sales data available</td></tr>';
+                return;
+            }
+            
+            tbody.innerHTML = '';
+            
+            // Limit to 5 items initially
+            const maxVisible = 5;
+            const visibleSales = vegetableSales.slice(0, maxVisible);
+            const hasMore = vegetableSales.length > maxVisible;
+            
+            visibleSales.forEach(sale => {
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td>
+                        <strong>${sale.name}</strong>
+                        <div class="tamil-name" style="font-size: 0.85rem; color: #666;">${sale.nameTamil}</div>
+                    </td>
+                    <td>${sale.quantity.toFixed(2)} kg</td>
+                    <td>₹${sale.revenue.toFixed(2)}</td>
+                `;
+                tbody.appendChild(row);
+            });
+            
+            // Add "View More" row if there are more items
+            if (hasMore) {
+                const viewMoreRow = document.createElement('tr');
+                viewMoreRow.id = 'view-more-row';
+                viewMoreRow.innerHTML = `
+                    <td colspan="3" style="text-align: center; padding: 1rem;">
+                        <button class="btn-secondary" onclick="showAllVegetableSales()" style="width: auto; padding: 0.5rem 1.5rem;">
+                            View More (${vegetableSales.length - maxVisible} more)
+                        </button>
+                    </td>
+                `;
+                tbody.appendChild(viewMoreRow);
+            }
+        }
+        
+        // Store full sales data globally
+        let fullVegetableSalesData = [];
+        
+        function showAllVegetableSales() {
+            const tbody = document.getElementById('sales-table-body');
+            tbody.innerHTML = '';
+            
+            fullVegetableSalesData.forEach(sale => {
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td>
+                        <strong>${sale.name}</strong>
+                        <div class="tamil-name" style="font-size: 0.85rem; color: #666;">${sale.nameTamil}</div>
+                    </td>
+                    <td>${sale.quantity.toFixed(2)} kg</td>
+                    <td>₹${sale.revenue.toFixed(2)}</td>
+                `;
+                tbody.appendChild(row);
+            });
+            
+            // Add "Show Less" button
+            const showLessRow = document.createElement('tr');
+            showLessRow.innerHTML = `
+                <td colspan="3" style="text-align: center; padding: 1rem;">
+                    <button class="btn-secondary" onclick="showLimitedVegetableSales()" style="width: auto; padding: 0.5rem 1.5rem;">
+                        Show Less
+                    </button>
+                </td>
+            `;
+            tbody.appendChild(showLessRow);
+        }
+        
+        function showLimitedVegetableSales() {
+            displayVegetableSales(fullVegetableSalesData);
+        }
+        
+        window.showAllVegetableSales = showAllVegetableSales;
+        window.showLimitedVegetableSales = showLimitedVegetableSales;
+        
+        window.showStats = showStats;
+        
+        function logoutAdmin() {
+            if (confirm('Are you sure you want to logout?')) {
+                sessionStorage.removeItem('adminAuthenticated');
+                window.location.reload();
+            }
+        }
+        
+        window.logoutAdmin = logoutAdmin;
+
+        async function displayAdminVegetables() {
+            try {
+                const vegetables = await getAllVegetables();
+                const listContainer = document.getElementById('admin-vegetables-list');
+                
+                if (!listContainer) {
+                    console.error('Admin vegetables list container not found');
+                    return;
+                }
+                
+                if (!vegetables || vegetables.length === 0) {
+                    listContainer.innerHTML = '<p>No vegetables added yet.</p>';
+                    return;
+                }
+                
+                listContainer.innerHTML = '';
+                
+                vegetables.forEach(veg => {
+                    try {
+                        const vegDiv = document.createElement('div');
+                        vegDiv.className = 'admin-vegetable-card';
+                        vegDiv.innerHTML = `
+                            <img src="${encodeImagePath(veg.image || '')}" alt="${veg.nameEn || 'Vegetable'}" onerror="this.src='data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'100\' height=\'100\'%3E%3Crect fill=\'%23ddd\' width=\'100\' height=\'100\'/%3E%3Ctext x=\'50%25\' y=\'50%25\' text-anchor=\'middle\' dy=\'.3em\' fill=\'%23999\'%3ENo Image%3C/text%3E%3C/svg%3E'">
+                            <div class="veg-info">
+                                <h4>${veg.nameEn || 'Unknown'}</h4>
+                                <p class="tamil-name">${veg.nameTamil || ''}</p>
+                                <p class="price">₹${(veg.price || 0)} per kg</p>
+                            </div>
+                            <div class="veg-actions">
+                                <button class="btn-edit" onclick="editVegetable(${veg.id || 0})">Edit</button>
+                                <button class="btn-delete" onclick="deleteVegetable(${veg.id || 0})">Delete</button>
+                            </div>
+                        `;
+                        listContainer.appendChild(vegDiv);
+                    } catch(vegError) {
+                        console.error('Error displaying vegetable:', vegError, veg);
+                    }
+                });
+            } catch(error) {
+                console.error('Error in displayAdminVegetables:', error);
+                const listContainer = document.getElementById('admin-vegetables-list');
+                if (listContainer) {
+                    listContainer.innerHTML = '<p style="color: #f44336;">Error loading vegetables. Please refresh the page.</p>';
+                }
+            }
+        }
+
+        async function handleFormSubmit() {
+            try {
+                // Verify authentication
+                if (sessionStorage.getItem('adminAuthenticated') !== 'true') {
+                    alert('You are not authenticated. Please enter the PIN again.');
+                    window.location.reload();
+                    return;
+                }
+                
+                // Verify required functions are available
+                if (typeof addVegetable !== 'function' || typeof updateVegetable !== 'function') {
+                    alert('Error: Admin functions not available. Please refresh the page.');
+                    console.error('addVegetable or updateVegetable functions not found');
+                    return;
+                }
+                
+                const editId = document.getElementById('edit-id')?.value;
+                const nameEn = document.getElementById('name-en')?.value?.trim();
+                const nameTamil = document.getElementById('name-tamil')?.value?.trim();
+                const priceInput = document.getElementById('price')?.value;
+                const image = document.getElementById('image')?.value?.trim();
+                
+                // Validation
+                if (!nameEn || !nameTamil) {
+                    alert('Please enter both English and Tamil names.');
+                    return;
+                }
+                
+                if (!priceInput || isNaN(parseFloat(priceInput)) || parseFloat(priceInput) <= 0) {
+                    alert('Please enter a valid price.');
+                    return;
+                }
+                
+                if (!image) {
+                    alert('Please enter an image URL or filename.');
+                    return;
+                }
+                
+                const price = parseFloat(priceInput);
+                
+                // Disable submit button during operation
+                const submitBtn = document.getElementById('submit-btn');
+                if (submitBtn) {
+                    submitBtn.disabled = true;
+                    submitBtn.textContent = editId ? 'Updating...' : 'Adding...';
+                }
+                
+                if (editId) {
+                    // Update existing
+                    console.log('Updating vegetable with ID:', editId);
+                    await updateVegetable(parseInt(editId), {
+                        nameEn: nameEn,
+                        nameTamil: nameTamil,
+                        price: price,
+                        image: image
+                    });
+                } else {
+                    // Add new
+                    console.log('Adding new vegetable');
+                    await addVegetable({
+                        nameEn: nameEn,
+                        nameTamil: nameTamil,
+                        price: price,
+                        image: image
+                    });
+                }
+                
+                // Reset form
+                const form = document.getElementById('vegetable-form');
+                const formTitle = document.getElementById('form-title');
+                const cancelBtn = document.getElementById('cancel-btn');
+                const editIdInput = document.getElementById('edit-id');
+                
+                if (form) form.reset();
+                if (editIdInput) editIdInput.value = '';
+                if (formTitle) formTitle.textContent = 'Add New Vegetable';
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = 'Add Vegetable';
+                }
+                if (cancelBtn) cancelBtn.style.display = 'none';
+                
+                // Refresh the vegetables list
+                if (typeof displayAdminVegetables === 'function') {
+                    await displayAdminVegetables();
+                }
+                
+                alert(editId ? 'Vegetable updated successfully!' : 'Vegetable added successfully!');
+            } catch(error) {
+                console.error('Error in handleFormSubmit:', error);
+                alert('Error saving vegetable: ' + (error.message || 'Please try again.'));
+                // Re-enable submit button on error
+                const submitBtn = document.getElementById('submit-btn');
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = document.getElementById('edit-id')?.value ? 'Update Vegetable' : 'Add Vegetable';
+                }
+            }
+        }
+
+        async function editVegetable(id) {
+            try {
+                // Verify authentication
+                if (sessionStorage.getItem('adminAuthenticated') !== 'true') {
+                    alert('You are not authenticated. Please enter the PIN again.');
+                    window.location.reload();
+                    return;
+                }
+                
+                // Verify function is available
+                if (typeof getVegetableById !== 'function') {
+                    alert('Error: Get vegetable function not available. Please refresh the page.');
+                    console.error('getVegetableById function not found');
+                    return;
+                }
+                
+                const vegetable = await getVegetableById(id);
+                if (!vegetable) {
+                    alert('Vegetable not found.');
+                    return;
+                }
+                
+                const editIdInput = document.getElementById('edit-id');
+                const nameEnInput = document.getElementById('name-en');
+                const nameTamilInput = document.getElementById('name-tamil');
+                const priceInput = document.getElementById('price');
+                const imageInput = document.getElementById('image');
+                const formTitle = document.getElementById('form-title');
+                const submitBtn = document.getElementById('submit-btn');
+                const cancelBtn = document.getElementById('cancel-btn');
+                
+                if (editIdInput) editIdInput.value = id;
+                if (nameEnInput) nameEnInput.value = vegetable.nameEn || '';
+                if (nameTamilInput) nameTamilInput.value = vegetable.nameTamil || '';
+                if (priceInput) priceInput.value = vegetable.price || 0;
+                if (imageInput) imageInput.value = vegetable.image || '';
+                if (formTitle) formTitle.textContent = 'Edit Vegetable';
+                if (submitBtn) submitBtn.textContent = 'Update Vegetable';
+                if (cancelBtn) cancelBtn.style.display = 'inline-block';
+                
+                // Scroll to form
+                const formSection = document.querySelector('.admin-form-section');
+                if (formSection) {
+                    formSection.scrollIntoView({ behavior: 'smooth' });
+                }
+            } catch(error) {
+                console.error('Error editing vegetable:', error);
+                alert('Error loading vegetable for editing: ' + (error.message || 'Please try again.'));
+            }
+        }
+
+        function cancelEdit() {
+            try {
+                const form = document.getElementById('vegetable-form');
+                const editIdInput = document.getElementById('edit-id');
+                const formTitle = document.getElementById('form-title');
+                const submitBtn = document.getElementById('submit-btn');
+                const cancelBtn = document.getElementById('cancel-btn');
+                
+                if (form) form.reset();
+                if (editIdInput) editIdInput.value = '';
+                if (formTitle) formTitle.textContent = 'Add New Vegetable';
+                if (submitBtn) submitBtn.textContent = 'Add Vegetable';
+                if (cancelBtn) cancelBtn.style.display = 'none';
+            } catch(error) {
+                console.error('Error canceling edit:', error);
+            }
+        }
+
+        async function deleteVegetable(id) {
+            try {
+                // Verify authentication
+                if (sessionStorage.getItem('adminAuthenticated') !== 'true') {
+                    alert('You are not authenticated. Please enter the PIN again.');
+                    window.location.reload();
+                    return;
+                }
+                
+                // Verify function is available
+                if (typeof removeVegetable !== 'function') {
+                    alert('Error: Delete function not available. Please refresh the page.');
+                    console.error('removeVegetable function not found');
+                    return;
+                }
+                
+                if (!id || isNaN(id)) {
+                    alert('Invalid vegetable ID.');
+                    return;
+                }
+                
+                if (confirm('Are you sure you want to delete this vegetable?')) {
+                    console.log('Deleting vegetable with ID:', id);
+                    await removeVegetable(id);
+                    if (typeof displayAdminVegetables === 'function') {
+                        await displayAdminVegetables();
+                    }
+                    alert('Vegetable deleted successfully!');
+                }
+            } catch(error) {
+                console.error('Error deleting vegetable:', error);
+                alert('Error deleting vegetable: ' + (error.message || 'Please try again.'));
+            }
+        }
+
+        // Make all admin functions globally accessible
+        window.editVegetable = editVegetable;
+        window.deleteVegetable = deleteVegetable;
+        window.cancelEdit = cancelEdit;
+        window.handleFormSubmit = handleFormSubmit;
+        window.displayAdminVegetables = displayAdminVegetables;
+        window.showAdminContent = showAdminContent;
+    </script>
+</body>
+</html>
+

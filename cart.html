@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cart - Pushpa Vegetables</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <header>
+        <div class="container">
+            <h1>🌿 Pushpa Vegetables</h1>
+            <nav>
+                <a href="index.html">Home</a>
+                <a href="cart.html" class="active">
+                    Cart (<span id="cart-count">0</span>)
+                </a>
+                <a href="history.html">Orders</a>
+                <a href="admin.html">Admin</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="container">
+        <h2>Your Cart</h2>
+        
+        <div class="cart-layout">
+            <div class="cart-items" id="cart-items">
+                <!-- Cart items will be loaded dynamically -->
+            </div>
+            
+            <div class="cart-summary">
+                <div class="summary-card">
+                    <h3>Order Summary</h3>
+                    <div class="summary-row">
+                        <span>Subtotal:</span>
+                        <span id="subtotal">₹0.00</span>
+                    </div>
+                    <div class="summary-row">
+                        <span>Total Items:</span>
+                        <span id="total-items">0</span>
+                    </div>
+                    <hr>
+                    <div class="summary-row total">
+                        <span>Total:</span>
+                        <span id="total-amount">₹0.00</span>
+                    </div>
+                    
+                    <div class="customer-details-section" id="customer-details-section" style="display: none;">
+                        <h3>Customer Details</h3>
+                        <form id="customer-form">
+                            <div class="form-group">
+                                <label for="customer-name">Name:</label>
+                                <input type="text" id="customer-name" placeholder="Enter your name" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="customer-location">Location:</label>
+                                <input type="text" id="customer-location" placeholder="Enter your location/address" required>
+                            </div>
+                            <button type="submit" class="btn-primary btn-full">Continue to Payment</button>
+                        </form>
+                    </div>
+                    
+                    <div class="payment-section" id="payment-section" style="display: none;">
+                        <h3>Payment</h3>
+                        <div class="customer-info-display" id="customer-info-display" style="display: none;">
+                            <p><strong>Name:</strong> <span id="display-name"></span></p>
+                            <p><strong>Location:</strong> <span id="display-location"></span></p>
+                        </div>
+                        <div class="qr-code-container">
+                            <p>Scan QR Code to Pay</p>
+                            <img id="qr-code" src="qr-code.png" alt="QR Code">
+                            <p class="payment-amount">Amount: <strong id="payment-amount">₹0.00</strong></p>
+                            <p class="payment-note">Please pay the exact amount shown above</p>
+                            
+                            <!-- Pay Button to Open QR Scanner -->
+                            <div class="pay-button-container">
+                                <button class="btn-pay" id="open-payment-btn">
+                                    💳 Pay Now
+                                </button>
+                                <p class="payment-help-text">Click to open payment app</p>
+                            </div>
+                        </div>
+                        
+                        <div class="payment-status" id="payment-status" style="display: none;">
+                            <p class="payment-success">✓ Payment confirmed! Placing order...</p>
+                        </div>
+                        
+                        <!-- Payment Detection Status -->
+                        <div class="payment-detection" id="payment-detection" style="display: none;">
+                            <p class="detection-text" id="detection-text">⏳ Waiting for payment confirmation...</p>
+                            <div class="detection-loader" id="detection-loader"></div>
+                            <div id="transaction-input-section" style="display: none; margin-top: 1rem;">
+                                <p class="detection-help" style="margin-bottom: 0.5rem; font-weight: bold;">Enter Transaction Details:</p>
+                                <div class="form-group" style="margin-bottom: 1rem;">
+                                    <label for="transaction-id" style="display: block; margin-bottom: 0.5rem; font-size: 0.9rem;">Transaction ID / UPI Reference Number:</label>
+                                    <input type="text" id="transaction-id" placeholder="Enter transaction ID from payment app" style="width: 100%; padding: 0.75rem; border: 1px solid #ddd; border-radius: 4px; font-size: 0.9rem;" required>
+                                    <p style="font-size: 0.8rem; color: #666; margin-top: 0.25rem;">You can find this in your payment app after successful payment</p>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Hidden until payment is verified with transaction ID -->
+                        <button class="btn-primary btn-full" id="complete-payment-btn" style="display: none;">
+                            I Have Paid - Complete Order
+                        </button>
+                    </div>
+                    
+                    <button class="btn-primary btn-full" id="proceed-payment-btn">
+                        Proceed to Payment
+                    </button>
+                </div>
+            </div>
+        </div>
+        
+        <div class="empty-cart" id="empty-cart" style="display: none;">
+            <p>Your cart is empty.</p>
+            <a href="index.html" class="btn-primary">Start Shopping</a>
+        </div>
+    </main>
+
+    <footer>
+        <div class="container">
+            <p>&copy; 2024 Pushpa Vegetables. All rights reserved.</p>
+        </div>
+    </footer>
+
+    <!-- Supabase JS Library -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <!-- Supabase Configuration -->
+    <script src="supabase-config.js"></script>
+    <!-- Supabase Database Functions -->
+    <script src="supabase-db.js"></script>
+    <!-- Main Application -->
+    <script src="app.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', async function() {
+            // Initialize Supabase
+            initSupabase();
+            updateCartCount();
+            displayCart();
+            
+            document.getElementById('proceed-payment-btn').addEventListener('click', function() {
+                const cart = getCart();
+                if (cart.length === 0) {
+                    alert('Your cart is empty!');
+                    return;
+                }
+                showCustomerDetailsForm();
+            });
+            
+            document.getElementById('customer-form').addEventListener('submit', function(e) {
+                e.preventDefault();
+                const name = document.getElementById('customer-name').value.trim();
+                const location = document.getElementById('customer-location').value.trim();
+                
+                if (!name || !location) {
+                    alert('Please fill in all customer details');
+                    return;
+                }
+                
+                // Store customer details temporarily
+                sessionStorage.setItem('customerName', name);
+                sessionStorage.setItem('customerLocation', location);
+                
+                showPaymentSection(name, location);
+            });
+            
+            // Open payment app button
+            document.getElementById('open-payment-btn').addEventListener('click', function() {
+                openPaymentApp();
+            });
+            
+            document.getElementById('complete-payment-btn').addEventListener('click', async function() {
+                await completePayment();
+            });
+        });
+
+        function displayCart() {
+            try {
+                const cart = getCart();
+                const cartItemsContainer = document.getElementById('cart-items');
+                const emptyCartDiv = document.getElementById('empty-cart');
+                const cartSummary = document.querySelector('.cart-summary');
+                
+                if (!cartItemsContainer || !emptyCartDiv) {
+                    console.error('Cart container elements not found');
+                    return;
+                }
+                
+                if (cart.length === 0) {
+                    cartItemsContainer.style.display = 'none';
+                    if (cartSummary) cartSummary.style.display = 'none';
+                    emptyCartDiv.style.display = 'block';
+                    return;
+                }
+                
+                cartItemsContainer.style.display = 'block';
+                if (cartSummary) cartSummary.style.display = 'block';
+                emptyCartDiv.style.display = 'none';
+                
+                cartItemsContainer.innerHTML = '';
+                
+                let subtotal = 0;
+                let totalItems = 0;
+                
+                cart.forEach((item, index) => {
+                    const product = getVegetableById(item.productId);
+                    if (!product) {
+                        console.warn('Product not found for ID:', item.productId);
+                        return;
+                    }
+                    
+                    const itemPrice = product.price * (item.multiplier || 1);
+                    const itemTotal = itemPrice * (item.quantity || 1);
+                    subtotal += itemTotal;
+                    totalItems += (item.quantity || 1);
+                    
+                    const itemDiv = document.createElement('div');
+                    itemDiv.className = 'cart-item';
+                    itemDiv.innerHTML = `
+                        <img src="${encodeImagePath(product.image)}" alt="${product.nameEn}" onerror="this.src='data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'100\' height=\'100\'%3E%3Crect fill=\'%23ddd\' width=\'100\' height=\'100\'/%3E%3Ctext x=\'50%25\' y=\'50%25\' text-anchor=\'middle\' dy=\'.3em\' fill=\'%23999\'%3ENo Image%3C/text%3E%3C/svg%3E'">
+                        <div class="item-details">
+                            <h4>${product.nameEn || 'Unknown'}</h4>
+                            <p class="tamil-name">${product.nameTamil || ''}</p>
+                            <p class="weight-info">Weight: ${formatWeight(item.weight || 1000)}</p>
+                            <p class="item-price">₹${itemPrice.toFixed(2)} per unit</p>
+                        </div>
+                        <div class="item-controls">
+                            <div class="quantity-control">
+                                <button class="qty-btn" onclick="updateQuantity(${index}, -1)">-</button>
+                                <span>${item.quantity || 1}</span>
+                                <button class="qty-btn" onclick="updateQuantity(${index}, 1)">+</button>
+                            </div>
+                            <p class="item-total">₹${itemTotal.toFixed(2)}</p>
+                            <button class="btn-delete" onclick="removeFromCart(${index})">Delete</button>
+                        </div>
+                    `;
+                    cartItemsContainer.appendChild(itemDiv);
+                });
+                
+                const subtotalEl = document.getElementById('subtotal');
+                const totalItemsEl = document.getElementById('total-items');
+                const totalAmountEl = document.getElementById('total-amount');
+                
+                if (subtotalEl) subtotalEl.textContent = '₹' + subtotal.toFixed(2);
+                if (totalItemsEl) totalItemsEl.textContent = totalItems;
+                if (totalAmountEl) totalAmountEl.textContent = '₹' + subtotal.toFixed(2);
+            } catch(error) {
+                console.error('Error displaying cart:', error);
+                alert('Error loading cart. Please refresh the page.');
+            }
+        }
+
+        function updateQuantity(index, change) {
+            try {
+                const cart = getCart();
+                if (!cart || !cart[index]) {
+                    console.error('Invalid cart index:', index);
+                    return;
+                }
+                
+                cart[index].quantity = (cart[index].quantity || 1) + change;
+                if (cart[index].quantity <= 0) {
+                    cart.splice(index, 1);
+                    showCartNotification('Item removed from cart');
+                } else {
+                    showCartNotification('Cart updated');
+                }
+                saveCart(cart);
+                displayCart();
+                updateCartCount();
+            } catch(error) {
+                console.error('Error updating quantity:', error);
+                alert('Error updating quantity. Please try again.');
+            }
+        }
+
+        function removeFromCart(index) {
+            try {
+                const cart = getCart();
+                if (!cart || !cart[index]) {
+                    console.error('Invalid cart index:', index);
+                    return;
+                }
+                cart.splice(index, 1);
+                saveCart(cart);
+                displayCart();
+                updateCartCount();
+                showCartNotification('Item removed from cart');
+            } catch(error) {
+                console.error('Error removing from cart:', error);
+                alert('Error removing item. Please try again.');
+            }
+        }
+
+        function formatWeight(weightInGrams) {
+            if (weightInGrams >= 1000) {
+                const kg = weightInGrams / 1000;
+                return kg.toFixed(2) + ' kg';
+            } else {
+                return weightInGrams + ' grams';
+            }
+        }
+        
+        function showCartNotification(message) {
+            // Remove existing notification if any
+            const existing = document.querySelector('.notification');
+            if (existing) existing.remove();
+            
+            const notification = document.createElement('div');
+            notification.className = 'notification';
+            notification.textContent = message;
+            document.body.appendChild(notification);
+            
+            // Show notification
+            setTimeout(() => notification.classList.add('show'), 10);
+            
+            // Hide and remove after 2 seconds
+            setTimeout(() => {
+                notification.classList.remove('show');
+                setTimeout(() => notification.remove(), 300);
+            }, 2000);
+        }
+
+        function showCustomerDetailsForm() {
+            document.getElementById('customer-details-section').style.display = 'block';
+            document.getElementById('payment-section').style.display = 'none';
+            document.getElementById('proceed-payment-btn').style.display = 'none';
+        }
+        
+        function showPaymentSection(name, location) {
+            const total = parseFloat(document.getElementById('total-amount').textContent.replace('₹', ''));
+            document.getElementById('customer-details-section').style.display = 'none';
+            document.getElementById('payment-section').style.display = 'block';
+            document.getElementById('customer-info-display').style.display = 'block';
+            document.getElementById('display-name').textContent = name;
+            document.getElementById('display-location').textContent = location;
+            document.getElementById('payment-amount').textContent = '₹' + total.toFixed(2);
+            
+            // Use static PhonePe QR code (already set in HTML)
+            // QR code image is already loaded from qr-code.png
+            
+            // Reset payment state
+            document.getElementById('complete-payment-btn').style.display = 'none';
+            document.getElementById('payment-detection').style.display = 'none';
+            document.getElementById('transaction-input-section').style.display = 'none';
+            document.getElementById('transaction-id').value = '';
+            document.getElementById('open-payment-btn').disabled = false;
+            document.getElementById('open-payment-btn').textContent = '💳 Pay Now';
+            document.getElementById('open-payment-btn').style.display = 'block';
+            document.querySelector('.payment-help-text').style.display = 'block';
+            
+            // Clear any previous payment state
+            sessionStorage.removeItem('paymentInitiated');
+            sessionStorage.removeItem('paymentStartTime');
+            sessionStorage.removeItem('paymentConfirmed');
+            sessionStorage.removeItem('transactionId');
+            
+            // Store payment amount for UPI link
+            sessionStorage.setItem('paymentAmount', total.toFixed(2));
+        }
+        
+        // Function to open payment app with UPI deep link
+        function openPaymentApp() {
+            const amount = parseFloat(document.getElementById('payment-amount').textContent.replace('₹', ''));
+            
+            // UPI deep link format
+            // TODO: Replace 'pushpa@upi' with your actual UPI ID in app.js getUPIId() function
+            const upiId = getUPIId();
+            const merchantName = 'Pushpa Vegetables';
+            const transactionNote = encodeURIComponent(merchantName);
+            
+            // Standard UPI link (works with all UPI apps)
+            const upiLink = `upi://pay?pa=${upiId}&am=${amount.toFixed(2)}&cu=INR&tn=${transactionNote}`;
+            
+            // Try PhonePe first (most common in India)
+            const phonepeLink = `phonepe://pay?pa=${upiId}&am=${amount.toFixed(2)}&cu=INR&tn=${transactionNote}`;
+            
+            // Mark payment as initiated and record start time
+            const paymentStartTime = Date.now();
+            sessionStorage.setItem('paymentInitiated', 'true');
+            sessionStorage.setItem('paymentStartTime', paymentStartTime.toString());
+            
+            // Show payment detection status
+            document.getElementById('payment-detection').style.display = 'block';
+            document.getElementById('detection-text').textContent = '⏳ Payment initiated. Please complete payment in your app...';
+            document.getElementById('detection-loader').style.display = 'block';
+            document.getElementById('transaction-input-section').style.display = 'none';
+            document.getElementById('open-payment-btn').disabled = true;
+            document.getElementById('open-payment-btn').textContent = 'Opening Payment App...';
+            
+            // Try to open payment app
+            try {
+                // Try PhonePe first
+                window.location.href = phonepeLink;
+                
+                // Fallback to standard UPI after a short delay
+                setTimeout(() => {
+                    try {
+                        window.location.href = upiLink;
+                    } catch (e) {
+                        console.error('Error opening UPI link:', e);
+                        // If UPI link fails, show manual option
+                        showManualPaymentOption();
+                    }
+                }, 500);
+            } catch (e) {
+                console.error('Error opening payment app:', e);
+                showManualPaymentOption();
+            }
+            
+            // Start payment detection with minimum wait time
+            startPaymentDetection();
+        }
+        
+        function showManualPaymentOption() {
+            const detectionDiv = document.getElementById('payment-detection');
+            document.getElementById('detection-text').textContent = '📱 Please scan the QR code above with your payment app';
+            document.getElementById('detection-loader').style.display = 'none';
+            document.getElementById('transaction-input-section').style.display = 'block';
+        }
+        
+        // Payment detection mechanism with minimum wait time and transaction ID requirement
+        function startPaymentDetection() {
+            const MIN_WAIT_TIME = 120000; // 2 minutes minimum wait time
+            const MAX_WAIT_TIME = 600000; // 10 minutes max wait time
+            const detectionDiv = document.getElementById('payment-detection');
+            detectionDiv.style.display = 'block';
+            
+            const paymentStartTime = parseInt(sessionStorage.getItem('paymentStartTime') || Date.now());
+            let detectionTime = 0;
+            
+            const detectionInterval = setInterval(() => {
+                const elapsed = Date.now() - paymentStartTime;
+                detectionTime = elapsed;
+                
+                const minutesElapsed = Math.floor(elapsed / 60000);
+                const secondsElapsed = Math.floor((elapsed % 60000) / 1000);
+                
+                // Show waiting message with timer
+                if (elapsed < MIN_WAIT_TIME) {
+                    const remainingSeconds = Math.ceil((MIN_WAIT_TIME - elapsed) / 1000);
+                    const remainingMinutes = Math.floor(remainingSeconds / 60);
+                    const remainingSecs = remainingSeconds % 60;
+                    document.getElementById('detection-text').textContent = 
+                        `⏳ Please complete payment in your app... (Wait ${remainingMinutes}:${remainingSecs.toString().padStart(2, '0')} before entering transaction ID)`;
+                    document.getElementById('detection-loader').style.display = 'block';
+                    document.getElementById('transaction-input-section').style.display = 'none';
+                } else if (elapsed < MAX_WAIT_TIME) {
+                    // After minimum wait time, show transaction ID input
+                    document.getElementById('detection-text').textContent = 
+                        '✓ Payment time elapsed. Please enter your transaction details below:';
+                    document.getElementById('detection-loader').style.display = 'none';
+                    document.getElementById('transaction-input-section').style.display = 'block';
+                    
+                    // Add event listener to transaction ID input if not already added
+                    const transactionInput = document.getElementById('transaction-id');
+                    if (transactionInput && !transactionInput.hasAttribute('data-listener-added')) {
+                        transactionInput.setAttribute('data-listener-added', 'true');
+                        transactionInput.addEventListener('input', function() {
+                            const txId = this.value.trim();
+                            if (txId.length >= 8) { // Minimum transaction ID length
+                                sessionStorage.setItem('transactionId', txId);
+                                checkTransactionAndShowButton();
+                            } else {
+                                document.getElementById('complete-payment-btn').style.display = 'none';
+                            }
+                        });
+                    }
+                } else {
+                    // Timeout after max wait time
+                    clearInterval(detectionInterval);
+                    document.getElementById('detection-text').textContent = '⏱️ Payment verification timeout';
+                    document.getElementById('detection-text').style.color = '#f44336';
+                    document.getElementById('detection-loader').style.display = 'none';
+                    document.getElementById('transaction-input-section').style.display = 'none';
+                    document.getElementById('open-payment-btn').disabled = false;
+                    document.getElementById('open-payment-btn').textContent = '💳 Retry Payment';
+                    document.getElementById('open-payment-btn').style.display = 'block';
+                    sessionStorage.removeItem('paymentInitiated');
+                    sessionStorage.removeItem('paymentStartTime');
+                }
+            }, 1000);
+            
+            // Store interval ID for cleanup
+            sessionStorage.setItem('detectionInterval', detectionInterval.toString());
+        }
+        
+        function checkTransactionAndShowButton() {
+            const transactionId = document.getElementById('transaction-id').value.trim();
+            const paymentStartTime = parseInt(sessionStorage.getItem('paymentStartTime') || '0');
+            const elapsed = Date.now() - paymentStartTime;
+            
+            // Only show button if minimum wait time has passed AND transaction ID is provided
+            if (elapsed >= 120000 && transactionId.length >= 8) {
+                document.getElementById('complete-payment-btn').style.display = 'block';
+                document.getElementById('open-payment-btn').style.display = 'none';
+                document.querySelector('.payment-help-text').style.display = 'none';
+                
+                // Show success message
+                const qrContainer = document.querySelector('.qr-code-container');
+                let successMsg = qrContainer.querySelector('.payment-success-msg');
+                if (!successMsg) {
+                    successMsg = document.createElement('p');
+                    successMsg.className = 'payment-success-msg';
+                    successMsg.style.color = '#4CAF50';
+                    successMsg.style.fontWeight = 'bold';
+                    successMsg.style.marginTop = '1rem';
+                    qrContainer.appendChild(successMsg);
+                }
+                successMsg.textContent = '✓ Transaction ID entered. Please confirm your order below.';
+            }
+        }
+        
+        function showCompletePaymentButton() {
+            // This function is kept for backward compatibility but now uses checkTransactionAndShowButton
+            checkTransactionAndShowButton();
+        }
+        
+        function retryPayment() {
+            // Clear all payment state
+            sessionStorage.removeItem('paymentInitiated');
+            sessionStorage.removeItem('paymentStartTime');
+            sessionStorage.removeItem('paymentConfirmed');
+            sessionStorage.removeItem('transactionId');
+            
+            // Clear interval if exists
+            const intervalId = sessionStorage.getItem('detectionInterval');
+            if (intervalId) {
+                clearInterval(parseInt(intervalId));
+                sessionStorage.removeItem('detectionInterval');
+            }
+            
+            // Reset UI
+            document.getElementById('payment-detection').style.display = 'none';
+            document.getElementById('transaction-input-section').style.display = 'none';
+            document.getElementById('transaction-id').value = '';
+            document.getElementById('complete-payment-btn').style.display = 'none';
+            document.getElementById('open-payment-btn').disabled = false;
+            document.getElementById('open-payment-btn').textContent = '💳 Pay Now';
+            document.getElementById('open-payment-btn').style.display = 'block';
+            document.querySelector('.payment-help-text').style.display = 'block';
+            
+            // Remove success message if exists
+            const successMsg = document.querySelector('.payment-success-msg');
+            if (successMsg) successMsg.remove();
+        }
+        
+        window.openPaymentApp = openPaymentApp;
+        window.confirmPaymentManually = confirmPaymentManually;
+        window.retryPayment = retryPayment;
+
+        async function completePayment() {
+            try {
+                // Verify payment requirements
+                const paymentStartTime = parseInt(sessionStorage.getItem('paymentStartTime') || '0');
+                const elapsed = Date.now() - paymentStartTime;
+                const transactionIdInput = document.getElementById('transaction-id');
+                const transactionId = transactionIdInput ? transactionIdInput.value.trim() : '';
+                
+                // Check if minimum wait time has passed
+                if (elapsed < 120000) {
+                    alert('Please wait at least 2 minutes after initiating payment before confirming. This ensures the transaction is completed.');
+                    return;
+                }
+                
+                // Check if transaction ID is provided
+                if (!transactionId || transactionId.length < 8) {
+                    alert('Please enter a valid Transaction ID / UPI Reference Number from your payment app. This is required to verify your payment.');
+                    if (transactionIdInput) transactionIdInput.focus();
+                    return;
+                }
+                
+                const cart = getCart();
+                if (!cart || cart.length === 0) {
+                    alert('Your cart is empty!');
+                    return;
+                }
+                
+                // Get customer details
+                const customerName = sessionStorage.getItem('customerName') || 'Customer';
+                const customerLocation = sessionStorage.getItem('customerLocation') || 'Not provided';
+                
+                // Calculate total from cart
+                let calculatedTotal = 0;
+                for (const item of cart) {
+                    const product = await getVegetableById(item.productId);
+                    if (product) {
+                        calculatedTotal += product.price * (item.multiplier || 1) * (item.quantity || 1);
+                    }
+                }
+                
+                // Get displayed total
+                const totalAmountEl = document.getElementById('total-amount');
+                const total = totalAmountEl ? parseFloat(totalAmountEl.textContent.replace('₹', '').replace(',', '')) : calculatedTotal;
+                
+                // Show payment status
+                const paymentStatusEl = document.getElementById('payment-status');
+                const completeBtn = document.getElementById('complete-payment-btn');
+                
+                if (paymentStatusEl) paymentStatusEl.style.display = 'block';
+                if (completeBtn) {
+                    completeBtn.disabled = true;
+                    completeBtn.textContent = 'Processing...';
+                }
+                
+                // Automatically place order after payment confirmation
+                setTimeout(async () => {
+                    try {
+                        // Save order with transaction ID (await async function)
+                        const orderId = await saveOrderToHistory(cart, total, customerName, customerLocation, transactionId);
+                        
+                        // Clear all payment and customer details from session
+                        sessionStorage.removeItem('customerName');
+                        sessionStorage.removeItem('customerLocation');
+                        sessionStorage.removeItem('paymentAmount');
+                        sessionStorage.removeItem('paymentInitiated');
+                        sessionStorage.removeItem('paymentStartTime');
+                        sessionStorage.removeItem('paymentConfirmed');
+                        sessionStorage.removeItem('transactionId');
+                        
+                        // Clear detection interval
+                        const intervalId = sessionStorage.getItem('detectionInterval');
+                        if (intervalId) {
+                            clearInterval(parseInt(intervalId));
+                            sessionStorage.removeItem('detectionInterval');
+                        }
+                        
+                        clearCart();
+                        updateCartCount();
+                        
+                        // Redirect to order confirmation page with order ID
+                        window.location.href = `order-success.html?orderId=${orderId}`;
+                    } catch(error) {
+                        console.error('Error completing payment:', error);
+                        alert('Error placing order. Please try again.');
+                        if (completeBtn) {
+                            completeBtn.disabled = false;
+                            completeBtn.textContent = 'I Have Paid - Complete Order';
+                        }
+                    }
+                }, 1500);
+            } catch(error) {
+                console.error('Error in completePayment:', error);
+                alert('An error occurred. Please try again.');
+            }
+        }
+
+        window.updateQuantity = updateQuantity;
+        window.removeFromCart = removeFromCart;
+    </script>
+</body>
+</html>
+
